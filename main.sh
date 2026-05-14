@@ -241,11 +241,16 @@ XSTARTUP
     vncserver -kill ${VNC_DISPLAY} 2>/dev/null || true
 
     # Start VNC server in background
+    # -SecurityTypes VncAuth   : skip VeNCrypt so credentials are plain VncAuth
+    # -BlacklistThreshold 1000 : don't blacklist IPs from repeated websockify probes
     vncserver ${VNC_DISPLAY} \
       -geometry ${VNC_GEOMETRY} \
       -depth ${VNC_DEPTH} \
       -rfbport ${VNC_PORT} \
-      -localhost no
+      -localhost no \
+      -SecurityTypes VncAuth \
+      -BlacklistThreshold 1000 \
+      -BlacklistTimeout 0
 
     # Keep proot alive so the VNC X server stays running
     tail -f /dev/null
