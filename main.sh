@@ -231,6 +231,8 @@ mkdir -p /root/.config /root/.cache /root/.local/share
 unset SESSION_MANAGER
 unset DBUS_SESSION_BUS_ADDRESS
 export XDG_CURRENT_DESKTOP=XFCE
+# Paint a solid background immediately so there is no raw black X screen
+xsetroot -solid "#2e3440" &
 exec startxfce4
 XSTARTUP
     chmod +x /root/.vnc/xstartup
@@ -259,20 +261,54 @@ sleep 6
 # noVNC + Websockify      #
 ###########################
 
-# Write the landing page (redirect to vnc_lite.html with auto-connect)
-cat > "$NOVNC_DIR/index.html" << 'NOVNC_INDEX'
+# Write a minimal custom VNC viewer page (no settings-server, auto-connects)
+cat > "$NOVNC_DIR/index.html" << NOVNC_INDEX
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<title>Desktop</title>
-<script>
-  var path = window.location.pathname.replace(/[^/]*$/, '');
-  var params = 'autoconnect=true&reconnect=true&resize=scale&show_dot=true';
-  window.location.replace(path + 'vnc_lite.html?' + params);
-</script>
+  <meta charset="utf-8">
+  <title>Desktop</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: #1a1a2e; overflow: hidden; }
+    #screen { width: 100vw; height: 100vh; }
+    #bar { position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+           background: rgba(0,0,0,.65); color: #fff; padding: 5px 16px;
+           border-radius: 20px; font: 13px/1.4 sans-serif; z-index: 999;
+           pointer-events: none; transition: opacity .5s; }
+  </style>
 </head>
-<body></body>
+<body>
+  <div id="bar">Connecting...</div>
+  <div id="screen"></div>
+  <script type="module">
+    import RFB from './core/rfb.js';
+    const bar = document.getElementById('bar');
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const url  = proto + '://' + location.host + '/websockify';
+    let rfb;
+    function connect() {
+      bar.style.opacity = '1';
+      bar.textContent = 'Connecting…';
+      rfb = new RFB(document.getElementById('screen'), url, {
+        credentials: { password: '${VNC_PASSWORD}' }
+      });
+      rfb.scaleViewport = true;
+      rfb.addEventListener('connect', () => {
+        bar.textContent = 'Connected';
+        setTimeout(() => { bar.style.opacity = '0'; }, 2000);
+      });
+      rfb.addEventListener('disconnect', () => {
+        bar.style.opacity = '1';
+        bar.textContent = 'Disconnected — reconnecting in 3 s…';
+        setTimeout(connect, 3000);
+      });
+      rfb.addEventListener('credentialsrequired', () =>
+        rfb.sendCredentials({ password: '${VNC_PASSWORD}' }));
+    }
+    connect();
+  </script>
+</body>
 </html>
 NOVNC_INDEX
 
