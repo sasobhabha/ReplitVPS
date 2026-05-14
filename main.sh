@@ -148,8 +148,75 @@ display_resources
 display_footer
 
 ###########################
-# Start PRoot environment #
+# GUI + VNC Installation  #
 ###########################
+# Install desktop environment, browser, and VNC server inside proot if not done yet.
+if [ ! -f "$ROOTFS_DIR/.gui_installed" ]; then
+  echo ""
+  echo "* Installing GUI, browser, and VNC server inside the container..."
+  echo "* This may take several minutes on first run."
+  echo ""
+  $ROOTFS_DIR/usr/local/bin/proot \
+    --rootfs="${ROOTFS_DIR}" \
+    -0 -w "/root" -b /dev -b /sys -b /proc -b /etc/resolv.conf --kill-on-exit \
+    /bin/sh -c "
+      export DEBIAN_FRONTEND=noninteractive
+      apt-get update -y
+      apt-get install -y \
+        xfce4 \
+        xfce4-goodies \
+        tigervnc-standalone-server \
+        tigervnc-common \
+        firefox-esr \
+        dbus-x11 \
+        xfonts-base \
+        x11-xserver-utils \
+        --no-install-recommends
+    " && touch "$ROOTFS_DIR/.gui_installed" || echo "* Warning: GUI installation encountered errors."
+fi
+
+###########################
+# VNC Server Setup        #
+###########################
+VNC_PORT="${SERVER_PORT:-5900}"
+VNC_DISPLAY=":1"
+VNC_PASSWORD="${VNC_PASSWORD:-password}"
+VNC_GEOMETRY="${VNC_GEOMETRY:-1280x800}"
+VNC_DEPTH="${VNC_DEPTH:-24}"
+
+echo ""
+echo "* Setting up VNC server on port ${VNC_PORT}..."
+echo "* VNC Password: ${VNC_PASSWORD}"
+echo "* Resolution:   ${VNC_GEOMETRY}"
+echo ""
+
 $ROOTFS_DIR/usr/local/bin/proot \
   --rootfs="${ROOTFS_DIR}" \
-  -0 -w "/root" -b /dev -b /sys -b /proc -b /etc/resolv.conf --kill-on-exit
+  -0 -w "/root" -b /dev -b /sys -b /proc -b /etc/resolv.conf --kill-on-exit \
+  /bin/sh -c "
+    # Set up VNC password
+    mkdir -p /root/.vnc
+    printf '${VNC_PASSWORD}' | vncpasswd -f > /root/.vnc/passwd
+    chmod 600 /root/.vnc/passwd
+
+    # Write xstartup script to launch Xfce4
+    cat > /root/.vnc/xstartup << 'XSTARTUP'
+#!/bin/sh
+unset SESSION_MANAGER
+unset DBUS_SESSION_BUS_ADDRESS
+export XDG_CURRENT_DESKTOP=XFCE
+exec startxfce4
+XSTARTUP
+    chmod +x /root/.vnc/xstartup
+
+    # Kill any existing VNC server on this display
+    vncserver -kill ${VNC_DISPLAY} 2>/dev/null || true
+
+    # Start VNC server
+    vncserver ${VNC_DISPLAY} \
+      -geometry ${VNC_GEOMETRY} \
+      -depth ${VNC_DEPTH} \
+      -rfbport ${VNC_PORT} \
+      -localhost no \
+      -fg
+  "
