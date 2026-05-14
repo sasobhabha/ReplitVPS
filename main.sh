@@ -223,6 +223,11 @@ $ROOTFS_DIR/usr/local/bin/proot \
     # Write xstartup script to launch Xfce4
     cat > /root/.vnc/xstartup << 'XSTARTUP'
 #!/bin/sh
+export HOME=/root
+export XDG_CONFIG_HOME=/root/.config
+export XDG_CACHE_HOME=/root/.cache
+export XDG_DATA_HOME=/root/.local/share
+mkdir -p /root/.config /root/.cache /root/.local/share
 unset SESSION_MANAGER
 unset DBUS_SESSION_BUS_ADDRESS
 export XDG_CURRENT_DESKTOP=XFCE
