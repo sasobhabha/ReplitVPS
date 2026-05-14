@@ -205,6 +205,11 @@ echo "* VNC Password: ${VNC_PASSWORD}"
 echo "* Resolution:   ${VNC_GEOMETRY}"
 echo ""
 
+NOVNC_PORT="${NOVNC_PORT:-6080}"
+NOVNC_DIR="$HOME/.local/novnc"
+WEBSOCKIFY_BIN="/home/runner/workspace/.pythonlibs/bin/websockify"
+CLOUDFLARED_BIN="$HOME/.local/bin/cloudflared"
+
 $ROOTFS_DIR/usr/local/bin/proot \
   --rootfs="${ROOTFS_DIR}" \
   -0 -w "/root" -b /dev -b /sys -b /proc -b /etc/resolv.conf --kill-on-exit \
@@ -228,11 +233,51 @@ XSTARTUP
     # Kill any existing VNC server on this display
     vncserver -kill ${VNC_DISPLAY} 2>/dev/null || true
 
-    # Start VNC server
+    # Start VNC server in background
     vncserver ${VNC_DISPLAY} \
       -geometry ${VNC_GEOMETRY} \
       -depth ${VNC_DEPTH} \
       -rfbport ${VNC_PORT} \
-      -localhost no \
-      -fg
-  "
+      -localhost no
+
+    # Keep proot alive so the VNC X server stays running
+    tail -f /dev/null
+  " &
+
+PROOT_PID=$!
+
+# Give VNC time to initialise
+echo "* Waiting for VNC server to start..."
+sleep 6
+
+###########################
+# noVNC + Websockify      #
+###########################
+echo ""
+echo "* Starting noVNC/websockify on port ${NOVNC_PORT}..."
+"$WEBSOCKIFY_BIN" \
+  --web "$NOVNC_DIR" \
+  --wrap-mode=ignore \
+  "${NOVNC_PORT}" \
+  "localhost:${VNC_PORT}" &
+
+WEBSOCKIFY_PID=$!
+sleep 2
+
+###########################
+# Cloudflare Tunnel       #
+###########################
+echo ""
+echo "* Starting Cloudflare tunnel — public URL will appear below:"
+echo "  (look for a line containing trycloudflare.com)"
+echo ""
+
+"$CLOUDFLARED_BIN" tunnel \
+  --url "http://localhost:${NOVNC_PORT}" \
+  --no-autoupdate \
+  2>&1 | grep --line-buffered -E '(trycloudflare\.com|ERR|error)' &
+
+CLOUDFLARED_PID=$!
+
+# Wait for proot (keeps script alive as long as the desktop is running)
+wait $PROOT_PID

@@ -27,3 +27,7 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "bash main.sh"
+
+[[ports]]
+localPort = 6080
+externalPort = 3000
