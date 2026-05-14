@@ -258,6 +258,24 @@ sleep 6
 ###########################
 # noVNC + Websockify      #
 ###########################
+
+# Write the landing page (redirect to vnc_lite.html with auto-connect)
+cat > "$NOVNC_DIR/index.html" << 'NOVNC_INDEX'
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Desktop</title>
+<script>
+  var path = window.location.pathname.replace(/[^/]*$/, '');
+  var params = 'autoconnect=true&reconnect=true&resize=scale&show_dot=true';
+  window.location.replace(path + 'vnc_lite.html?' + params);
+</script>
+</head>
+<body></body>
+</html>
+NOVNC_INDEX
+
 echo ""
 echo "* Starting noVNC/websockify on port ${NOVNC_PORT}..."
 "$WEBSOCKIFY_BIN" \
