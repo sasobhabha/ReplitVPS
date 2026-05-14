@@ -162,17 +162,32 @@ if [ ! -f "$ROOTFS_DIR/.gui_installed" ]; then
     /bin/sh -c "
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -y
+
+      # Install desktop environment and VNC server
       apt-get install -y \
         xfce4 \
         xfce4-goodies \
         tigervnc-standalone-server \
         tigervnc-common \
-        firefox-esr \
         dbus-x11 \
         xfonts-base \
         x11-xserver-utils \
         --no-install-recommends
-    " && touch "$ROOTFS_DIR/.gui_installed" || echo "* Warning: GUI installation encountered errors."
+
+      # Install browser: try firefox-esr (Debian), firefox (Ubuntu), or chromium
+      # Use apt-get directly rather than apt-cache show (which can return 0 for virtual pkgs)
+      apt-get install -y firefox-esr --no-install-recommends 2>/dev/null || \
+      apt-get install -y firefox --no-install-recommends 2>/dev/null || \
+      apt-get install -y chromium --no-install-recommends 2>/dev/null || \
+      echo '* Warning: No supported browser found in package repos.'
+    "
+  # Mark as installed if vncserver binary is present (dpkg config errors are non-fatal in proot)
+  if [ -e "$ROOTFS_DIR/usr/bin/tigervncserver" ] || [ -e "$ROOTFS_DIR/usr/bin/vncserver" ]; then
+    touch "$ROOTFS_DIR/.gui_installed"
+    echo "* GUI and VNC installation complete."
+  else
+    echo "* Warning: VNC server binary not found — GUI installation may have failed."
+  fi
 fi
 
 ###########################
@@ -194,9 +209,10 @@ $ROOTFS_DIR/usr/local/bin/proot \
   --rootfs="${ROOTFS_DIR}" \
   -0 -w "/root" -b /dev -b /sys -b /proc -b /etc/resolv.conf --kill-on-exit \
   /bin/sh -c "
-    # Set up VNC password
+    # Set up VNC password (vncpasswd -f reads one password from stdin, writes binary to stdout)
+    export HOME=/root
     mkdir -p /root/.vnc
-    printf '${VNC_PASSWORD}' | vncpasswd -f > /root/.vnc/passwd
+    echo '${VNC_PASSWORD}' | vncpasswd -f > /root/.vnc/passwd
     chmod 600 /root/.vnc/passwd
 
     # Write xstartup script to launch Xfce4
