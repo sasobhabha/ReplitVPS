@@ -163,10 +163,28 @@ if [ ! -f "$ROOTFS_DIR/.gui_installed" ]; then
       export DEBIAN_FRONTEND=noninteractive
       apt-get update -y
 
-      # Install desktop environment and VNC server
+      # Fix desktop-file-utils post-install failing in proot by replacing
+      # update-desktop-database with a no-op so dpkg can configure all packages
+      mkdir -p /usr/share/applications
+      if [ -f /usr/bin/update-desktop-database ]; then
+        cp /usr/bin/update-desktop-database /usr/bin/update-desktop-database.real
+      fi
+      printf '#!/bin/sh\nexit 0\n' > /usr/bin/update-desktop-database
+      chmod +x /usr/bin/update-desktop-database
+
+      # Configure any packages that were left pending because of the above
+      dpkg --configure -a 2>/dev/null || true
+
+      # Restore the real binary
+      if [ -f /usr/bin/update-desktop-database.real ]; then
+        mv /usr/bin/update-desktop-database.real /usr/bin/update-desktop-database
+      fi
+
+      # Install LXDE desktop environment and VNC server
       apt-get install -y \
-        xfce4 \
-        xfce4-goodies \
+        lxde \
+        lxde-core \
+        lxappearance \
         tigervnc-standalone-server \
         tigervnc-common \
         dbus-x11 \
@@ -174,9 +192,7 @@ if [ ! -f "$ROOTFS_DIR/.gui_installed" ]; then
         x11-xserver-utils \
         --no-install-recommends
 
-      # Install browser: try firefox-esr (Debian), firefox (Ubuntu), or chromium
-      # Use apt-get directly rather than apt-cache show (which can return 0 for virtual pkgs)
-      apt-get install -y firefox-esr --no-install-recommends 2>/dev/null || \
+      # Install browser
       apt-get install -y firefox --no-install-recommends 2>/dev/null || \
       apt-get install -y chromium --no-install-recommends 2>/dev/null || \
       echo '* Warning: No supported browser found in package repos.'
@@ -220,7 +236,7 @@ $ROOTFS_DIR/usr/local/bin/proot \
     echo '${VNC_PASSWORD}' | vncpasswd -f > /root/.vnc/passwd
     chmod 600 /root/.vnc/passwd
 
-    # Write xstartup script to launch Xfce4
+    # Write xstartup script to launch LXDE
     cat > /root/.vnc/xstartup << 'XSTARTUP'
 #!/bin/sh
 export HOME=/root
@@ -230,10 +246,10 @@ export XDG_DATA_HOME=/root/.local/share
 mkdir -p /root/.config /root/.cache /root/.local/share
 unset SESSION_MANAGER
 unset DBUS_SESSION_BUS_ADDRESS
-export XDG_CURRENT_DESKTOP=XFCE
-# Paint a solid background immediately so there is no raw black X screen
-xsetroot -solid "#2e3440" &
-exec startxfce4
+export XDG_CURRENT_DESKTOP=LXDE
+# Solid background immediately — no raw black X screen while DE loads
+xsetroot -solid grey20
+exec startlxde
 XSTARTUP
     chmod +x /root/.vnc/xstartup
 
