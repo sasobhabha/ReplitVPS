@@ -275,6 +275,7 @@ echo ""
 "$CLOUDFLARED_BIN" tunnel \
   --url "http://localhost:${NOVNC_PORT}" \
   --no-autoupdate \
+  --protocol http2 \
   2>&1 | grep --line-buffered -E '(trycloudflare\.com|ERR|error)' &
 
 CLOUDFLARED_PID=$!
