@@ -112,6 +112,42 @@ x11-xserver-utils \
 apt-get install -y firefox --no-install-recommends 2>/dev/null || true
 apt-get install -y chromium --no-install-recommends 2>/dev/null || true
 
+# -------------------------------
+# PATCH: WEBGL + MESA + VIRGL
+# -------------------------------
+apt-get install -y \
+mesa-utils \
+mesa-utils-extra \
+libgl1-mesa-dri \
+libgl1-mesa-glx \
+libgles2 \
+libegl1 \
+libosmesa6 \
+virglrenderer1 \
+mesa-vulkan-drivers \
+--no-install-recommends
+
+# -------------------------------
+# PATCH: AUDIO (PULSEAUDIO)
+# -------------------------------
+apt-get install -y pulseaudio pulseaudio-utils --no-install-recommends
+
+mkdir -p /root/.config/pulse
+cat > /root/.config/pulse/default.pa << 'EOF'
+load-module module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1
+load-module module-always-sink
+EOF
+
+# -------------------------------
+# PATCH: WEBRTC AUDIO FORWARDER
+# -------------------------------
+apt-get install -y ffmpeg icecast2 --no-install-recommends || true
+
+if [ -f /etc/icecast2/icecast.xml ]; then
+    sed -i 's/<source-password>.*<\/source-password>/<source-password>password<\/source-password>/g' /etc/icecast2/icecast.xml
+    sed -i 's/<relay-password>.*<\/relay-password>/<relay-password>password<\/relay-password>/g' /etc/icecast2/icecast.xml
+fi
+
 if [ -e /usr/bin/tigervncserver ] || [ -e /usr/bin/vncserver ]; then
     touch $ROOTFS_DIR/.gui_installed
     echo '* GUI and VNC installation complete.'
@@ -167,6 +203,10 @@ border-radius: 20px; font: 13px sans-serif; z-index: 999; }
 <body>
 <div id="bar">Connecting...</div>
 <div id="screen"></div>
+
+<!-- PATCH: AUDIO STREAM -->
+<audio id="audio" autoplay controls src="/audio"></audio>
+
 <script type="module">
 import RFB from './core/rfb.js';
 const bar = document.getElementById('bar');
@@ -202,6 +242,25 @@ $ROOTFS_DIR/usr/local/bin/proot \
     -0 -w "/root" -b /dev -b /sys -b /proc -b /etc/resolv.conf --kill-on-exit \
 /bin/sh -c "
 export HOME=/root
+
+# -------------------------------
+# PATCH: START PULSEAUDIO
+# -------------------------------
+pulseaudio --start --exit-idle-time=-1 || true
+
+# -------------------------------
+# PATCH: START ICECAST
+# -------------------------------
+service icecast2 start || true
+
+# -------------------------------
+# PATCH: START WEBRTC AUDIO STREAM
+# -------------------------------
+ffmpeg -f pulse -i default -ac 2 -ar 44100 \
+    -f ogg -content_type audio/ogg \
+    icecast://source:password@localhost:8000/audio \
+    >/dev/null 2>&1 &
+
 mkdir -p /root/.vnc
 echo '${VNC_PASSWORD}' | vncpasswd -f > /root/.vnc/passwd
 chmod 600 /root/.vnc/passwd
@@ -212,6 +271,10 @@ export HOME=/root
 unset SESSION_MANAGER
 unset DBUS_SESSION_BUS_ADDRESS
 xsetroot -solid grey20
+
+# PATCH: CHROMIUM WEBGL FLAGS
+chromium --use-gl=egl --ignore-gpu-blocklist --enable-webgl --disable-software-rasterizer &
+
 exec startlxde
 XSTARTUP
 chmod +x /root/.vnc/xstartup

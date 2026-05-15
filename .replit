@@ -29,5 +29,13 @@ task = "shell.exec"
 args = "bash main.sh"
 
 [[ports]]
+localPort = 4713
+externalPort = 80
+
+[[ports]]
 localPort = 6080
 externalPort = 3000
+
+[[ports]]
+localPort = 8000
+externalPort = 8000
