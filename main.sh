@@ -24,9 +24,7 @@ is_installed() {
 
 if ! is_installed; then
     echo
-    echo "#"
     echo "# BhaVPS"
-    echo "#"
     echo
     echo "* [0] Debian"
     echo "* [1] Ubuntu - RDP Support"
@@ -143,6 +141,14 @@ if [ ! -d "$NOVNC_DIR/core" ]; then
     git clone https://github.com/novnc/noVNC.git "$NOVNC_DIR"
 fi
 
+# Install cloudflared (x86_64)
+if [ ! -f "$CLOUDFLARED_BIN" ]; then
+    mkdir -p "$HOME/.local/bin"
+    wget -O "$CLOUDFLARED_BIN" \
+"https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64"
+    chmod +x "$CLOUDFLARED_BIN"
+fi
+
 # Write custom noVNC index.html
 cat > "$NOVNC_DIR/index.html" << 'NOVNC_INDEX'
 <!DOCTYPE html>
@@ -237,12 +243,28 @@ sleep 6
 WEBSOCKIFY_PID=$!
 sleep 2
 
-# Start Cloudflare Tunnel
+# Start Cloudflare Tunnel (ALWAYS prints URL)
+echo ""
+echo "* Starting Cloudflare tunnel — waiting for public URL..."
+echo ""
+
 "$CLOUDFLARED_BIN" tunnel \
     --url "http://localhost:$NOVNC_PORT" \
     --no-autoupdate \
     --protocol http2 \
-2>&1 | grep --line-buffered -E '(trycloudflare\.com|ERR|error)' &
+2>&1 | while IFS= read -r line; do
+    echo "$line"
+    case "$line" in
+        *trycloudflare.com*)
+            echo ""
+            echo "=============================================="
+            echo " PUBLIC URL:"
+            echo " $line"
+            echo "=============================================="
+            echo ""
+        ;;
+    esac
+done &
 
 CLOUDFLARED_PID=$!
 
